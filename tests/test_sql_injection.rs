@@ -2,6 +2,8 @@ mod common;
 
 use si_security_audit_room::scanner::*;
 
+const EMPTY_DIFF: &str = "";
+
 #[test]
 fn test_sql_injection_detects_string_concat() {
     let result = check_sql_injection(common::VULNERABLE_DIFF);
@@ -18,7 +20,7 @@ fn test_sql_injection_clean_ok() {
 
 #[test]
 fn test_sql_injection_empty_ok() {
-    let result = check_sql_injection(common::EMPTY_DIFF);
+    let result = check_sql_injection(EMPTY_DIFF);
     assert!(result.passed);
 }
 

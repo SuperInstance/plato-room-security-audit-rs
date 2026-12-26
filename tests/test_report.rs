@@ -1,7 +1,7 @@
 mod common;
 
-use si_security_audit_room::scanner::*;
 use si_security_audit_room::report::*;
+use si_security_audit_room::scanner::*;
 
 // ─── Report generation tests ────────────────────────────────
 

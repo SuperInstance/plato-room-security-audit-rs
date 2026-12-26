@@ -74,7 +74,10 @@ diff --git a/app.py b/app.py
 ";
     let mut room = SecurityAuditRoom::new(vuln, "0.0.0.0", 0);
     room.tick();
-    assert_eq!(room.base.alarms["sql_injection"].state, AlarmState::Triggered);
+    assert_eq!(
+        room.base.alarms["sql_injection"].state,
+        AlarmState::Triggered
+    );
 }
 
 #[test]
@@ -165,6 +168,10 @@ fn test_base_room_alarm_operators() {
         let alarm = AlarmDef::new("t", "v", *op, *threshold, 0);
         let mut values = std::collections::HashMap::new();
         values.insert("v".to_string(), *val);
-        assert_eq!(alarm.evaluate(&values), *expected, "failed: {op} {val} {threshold}");
+        assert_eq!(
+            alarm.evaluate(&values),
+            *expected,
+            "failed: {op} {val} {threshold}"
+        );
     }
 }

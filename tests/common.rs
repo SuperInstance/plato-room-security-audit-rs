@@ -58,5 +58,3 @@ new file mode 100644
 +  <a href=\"http://example.com\">Insecure link</a>
 +</div>
 ";
-
-pub const EMPTY_DIFF: &str = "";

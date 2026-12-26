@@ -23,11 +23,11 @@
 //! println!("{report}");
 //! ```
 
-pub mod scanner;
 pub mod report;
+pub mod scanner;
 
-pub use scanner::{CheckResult, Severity, run_all_checks, run_check};
-pub use report::{generate_report, generate_short_summary, generate_json_report};
+pub use report::{generate_json_report, generate_report, generate_short_summary};
+pub use scanner::{run_all_checks, run_check, CheckResult, Severity};
 
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -254,7 +254,7 @@ impl BaseRoom {
 
     /// Handle a protocol command line and return a JSON response string.
     pub fn handle_command(&mut self, line: &str) -> String {
-        let parts: Vec<&str> = line.trim().split_whitespace().collect();
+        let parts: Vec<&str> = line.split_whitespace().collect();
         if parts.is_empty() {
             return serde_json::json!({"type": "error", "message": "empty command"}).to_string();
         }
@@ -280,7 +280,8 @@ impl BaseRoom {
                     "ticks": ticks.iter().map(|t| serde_json::json!({
                         "t": t.t, "seq": t.seq, "data": t.data
                     })).collect::<Vec<_>>()
-                }).to_string()
+                })
+                .to_string()
             }
             "actuator" => {
                 if parts.len() < 2 {
@@ -298,19 +299,23 @@ impl BaseRoom {
                 }
                 match parts[1] {
                     "list" => {
-                        let alarms: Vec<serde_json::Value> = self.alarms.values().map(|a| {
-                            serde_json::json!({
-                                "id": a.alarm_id,
-                                "condition": a.condition,
-                                "cooldown_sec": a.cooldown_sec,
-                                "last_triggered": a.last_triggered,
-                                "state": match a.state {
-                                    AlarmState::Idle => "idle",
-                                    AlarmState::Triggered => "triggered",
-                                    AlarmState::Cooling => "cooling",
-                                }
+                        let alarms: Vec<serde_json::Value> = self
+                            .alarms
+                            .values()
+                            .map(|a| {
+                                serde_json::json!({
+                                    "id": a.alarm_id,
+                                    "condition": a.condition,
+                                    "cooldown_sec": a.cooldown_sec,
+                                    "last_triggered": a.last_triggered,
+                                    "state": match a.state {
+                                        AlarmState::Idle => "idle",
+                                        AlarmState::Triggered => "triggered",
+                                        AlarmState::Cooling => "cooling",
+                                    }
+                                })
                             })
-                        }).collect();
+                            .collect();
                         serde_json::json!({"type": "alarm_list", "alarms": alarms}).to_string()
                     }
                     "set" => {
@@ -322,28 +327,38 @@ impl BaseRoom {
                         let cooldown: u64 = parts[4].parse().unwrap_or(300);
                         let tokens: Vec<&str> = condition.split(',').collect();
                         if tokens.len() == 3 {
-                            self.register_alarm(aid, tokens[0], tokens[1], tokens[2].parse().unwrap_or(0.0), cooldown);
+                            self.register_alarm(
+                                aid,
+                                tokens[0],
+                                tokens[1],
+                                tokens[2].parse().unwrap_or(0.0),
+                                cooldown,
+                            );
                         }
-                        serde_json::json!({"type": "ack", "command": "alarm set", "id": aid}).to_string()
+                        serde_json::json!({"type": "ack", "command": "alarm set", "id": aid})
+                            .to_string()
                     }
-                    _ => serde_json::json!({"type": "error", "message": "unknown alarm subcommand"}).to_string(),
+                    _ => {
+                        serde_json::json!({"type": "error", "message": "unknown alarm subcommand"})
+                            .to_string()
+                    }
                 }
             }
             "subscribe" => {
                 serde_json::json!({"type": "subscribed", "tick_hz": self.tick_hz}).to_string()
             }
-            "unsubscribe" => {
-                serde_json::json!({"type": "unsubscribed"}).to_string()
-            }
-            "help" => {
-                serde_json::json!({"type": "help", "commands": [
-                    "tick", "history N", "actuator NAME [VALUE]",
-                    "alarm list", "alarm set ID SENSOR,OP,THRESH COOLDOWN",
-                    "subscribe", "unsubscribe", "help", "quit"
-                ]}).to_string()
-            }
+            "unsubscribe" => serde_json::json!({"type": "unsubscribed"}).to_string(),
+            "help" => serde_json::json!({"type": "help", "commands": [
+                "tick", "history N", "actuator NAME [VALUE]",
+                "alarm list", "alarm set ID SENSOR,OP,THRESH COOLDOWN",
+                "subscribe", "unsubscribe", "help", "quit"
+            ]})
+            .to_string(),
             "quit" => serde_json::json!({"type": "bye"}).to_string(),
-            cmd => serde_json::json!({"type": "error", "message": format!("unknown command: {cmd}")}).to_string(),
+            cmd => {
+                serde_json::json!({"type": "error", "message": format!("unknown command: {cmd}")})
+                    .to_string()
+            }
         }
     }
 
@@ -452,10 +467,22 @@ impl SecurityAuditRoom {
         base.register_sensor("risk_score", move |_| {
             let results = run_all_checks(&diff_for_risk);
             let failing: Vec<&CheckResult> = results.iter().filter(|r| !r.passed).collect();
-            let critical = failing.iter().filter(|r| r.severity == Severity::Critical).count();
-            let error = failing.iter().filter(|r| r.severity == Severity::Error).count();
-            let warning = failing.iter().filter(|r| r.severity == Severity::Warning).count();
-            let info = failing.iter().filter(|r| r.severity == Severity::Info).count();
+            let critical = failing
+                .iter()
+                .filter(|r| r.severity == Severity::Critical)
+                .count();
+            let error = failing
+                .iter()
+                .filter(|r| r.severity == Severity::Error)
+                .count();
+            let warning = failing
+                .iter()
+                .filter(|r| r.severity == Severity::Warning)
+                .count();
+            let info = failing
+                .iter()
+                .filter(|r| r.severity == Severity::Info)
+                .count();
             let score = (critical * 30 + error * 15 + warning * 5 + info).min(100);
             let mut m = HashMap::new();
             m.insert("risk_score".to_string(), score as f64);

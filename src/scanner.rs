@@ -110,76 +110,95 @@ fn re(pattern: &str) -> Regex {
 
 fn sql_injection_patterns() -> &'static [Regex] {
     static PATTERNS: OnceLock<Vec<Regex>> = OnceLock::new();
-    PATTERNS.get_or_init(|| vec![
-        re(r#"(?i)execute\s*\(\s*['\"].*\+.*['\"]\s*\)"#),
-        re(r#"(?i)execute\s*\(\s*f['\"]"#),
-        re(r"(?i)%\s*\(.*\)\s*.*execute"),
-        re(r"(?i)cursor\.execute.*\+.*request"),
-        re(r#"(?i)query\s*=\s*['\"].*select.*\+.*['\"]"#),
-        re(r#"(?i)query\s*=\s*['\"].*insert.*\+.*['\"]"#),
-        re(r#"(?i)query\s*=\s*['\"].*update.*\+.*['\"]"#),
-        re(r#"(?i)query\s*=\s*['\"].*delete.*\+.*['\"]"#),
-    ])
+    PATTERNS.get_or_init(|| {
+        vec![
+            re(r#"(?i)execute\s*\(\s*['\"].*\+.*['\"]\s*\)"#),
+            re(r#"(?i)execute\s*\(\s*f['\"]"#),
+            re(r"(?i)%\s*\(.*\)\s*.*execute"),
+            re(r"(?i)cursor\.execute.*\+.*request"),
+            re(r#"(?i)query\s*=\s*['\"].*select.*\+.*['\"]"#),
+            re(r#"(?i)query\s*=\s*['\"].*insert.*\+.*['\"]"#),
+            re(r#"(?i)query\s*=\s*['\"].*update.*\+.*['\"]"#),
+            re(r#"(?i)query\s*=\s*['\"].*delete.*\+.*['\"]"#),
+        ]
+    })
 }
 
 fn xss_patterns() -> &'static [Regex] {
     static PATTERNS: OnceLock<Vec<Regex>> = OnceLock::new();
-    PATTERNS.get_or_init(|| vec![
-        re(r#"(?i)innerHTML\s*=\s*['\"]?\s*[{(]"#),
-        re(r"(?i)innerHTML\s*=\s*.*\+"),
-        re(r"(?i)document\.write\s*\("),
-        re(r"(?i)eval\s*\(\s*.*request"),
-        re(r"(?i)dangerouslySetInnerHTML"),
-        re(r"(?i)\{\{.*\|.*safe\s*\}\}"),
-        re(r"(?i)<script.*>.*\{.*\}"),
-        re(r"(?i)outerHTML\s*="),
-        re(r"(?i)insertAdjacentHTML\s*\("),
-    ])
+    PATTERNS.get_or_init(|| {
+        vec![
+            re(r#"(?i)innerHTML\s*=\s*['\"]?\s*[{(]"#),
+            re(r"(?i)innerHTML\s*=\s*.*\+"),
+            re(r"(?i)document\.write\s*\("),
+            re(r"(?i)eval\s*\(\s*.*request"),
+            re(r"(?i)dangerouslySetInnerHTML"),
+            re(r"(?i)\{\{.*\|.*safe\s*\}\}"),
+            re(r"(?i)<script.*>.*\{.*\}"),
+            re(r"(?i)outerHTML\s*="),
+            re(r"(?i)insertAdjacentHTML\s*\("),
+        ]
+    })
 }
 
 fn path_traversal_patterns() -> &'static [Regex] {
     static PATTERNS: OnceLock<Vec<Regex>> = OnceLock::new();
-    PATTERNS.get_or_init(|| vec![
-        r"(?i)\.\./\.\./",
-        r"(?i)\.\.\\\.\.\\",
-        r"(?i)open\s*\(\s*.*request\.",
-        r"(?i)open\s*\(\s*.*input\.",
-        r"(?i)open\s*\(\s*.*\+",
-        r"(?i)read_file\s*\(\s*.*request\.",
-        r"(?i)os\.path\.join\s*\(\s*.*request\.",
-        r"(?i)\.\./.*passwd",
-        r"(?i)\.\./.*shadow",
-        r"(?i)\.\./.*etc/",
-    ].iter().map(|p| re(p)).collect())
+    PATTERNS.get_or_init(|| {
+        [
+            r"(?i)\.\./\.\./",
+            r"(?i)\.\.\\\.\.\\",
+            r"(?i)open\s*\(\s*.*request\.",
+            r"(?i)open\s*\(\s*.*input\.",
+            r"(?i)open\s*\(\s*.*\+",
+            r"(?i)read_file\s*\(\s*.*request\.",
+            r"(?i)os\.path\.join\s*\(\s*.*request\.",
+            r"(?i)\.\./.*passwd",
+            r"(?i)\.\./.*shadow",
+            r"(?i)\.\./.*etc/",
+        ]
+        .iter()
+        .map(|p| re(p))
+        .collect()
+    })
 }
 
 fn command_injection_patterns() -> &'static [Regex] {
     static PATTERNS: OnceLock<Vec<Regex>> = OnceLock::new();
-    PATTERNS.get_or_init(|| vec![
-        r"(?i)os\.system\s*\(.*\+",
-        r"(?i)os\.system\s*\(.*request\.",
-        r"(?i)os\.system\s*\(.*input",
-        r#"(?i)os\.system\s*\(.*f['\"]"#,
-        r"(?i)subprocess\..*shell\s*=\s*True",
-        r"(?i)subprocess\.call\s*\(.*\+",
-        r"(?i)subprocess\.run\s*\(.*\+",
-        r"(?i)Popen\s*\(.*shell\s*=\s*True",
-        r"(?i)commands\.getoutput\s*\(",
-        r"(?i)popen\s*\(.*\+",
-    ].iter().map(|p| re(p)).collect())
+    PATTERNS.get_or_init(|| {
+        [
+            r"(?i)os\.system\s*\(.*\+",
+            r"(?i)os\.system\s*\(.*request\.",
+            r"(?i)os\.system\s*\(.*input",
+            r#"(?i)os\.system\s*\(.*f['\"]"#,
+            r"(?i)subprocess\..*shell\s*=\s*True",
+            r"(?i)subprocess\.call\s*\(.*\+",
+            r"(?i)subprocess\.run\s*\(.*\+",
+            r"(?i)Popen\s*\(.*shell\s*=\s*True",
+            r"(?i)commands\.getoutput\s*\(",
+            r"(?i)popen\s*\(.*\+",
+        ]
+        .iter()
+        .map(|p| re(p))
+        .collect()
+    })
 }
 
 fn eval_patterns() -> &'static [Regex] {
     static PATTERNS: OnceLock<Vec<Regex>> = OnceLock::new();
-    PATTERNS.get_or_init(|| vec![
-        r"(?i)\beval\s*\(\s*.*request\.",
-        r"(?i)\beval\s*\(\s*.*input",
-        r#"(?i)\beval\s*\(\s*[^'"]*\+"#,
-        r"(?i)\bexec\s*\(\s*.*request\.",
-        r"(?i)\bexec\s*\(\s*.*input",
-        r"(?i)\bexec\s*\(\s*.*\+",
-        r"(?i)\beval\s*\(\s*open\s*\(",
-    ].iter().map(|p| re(p)).collect())
+    PATTERNS.get_or_init(|| {
+        [
+            r"(?i)\beval\s*\(\s*.*request\.",
+            r"(?i)\beval\s*\(\s*.*input",
+            r#"(?i)\beval\s*\(\s*[^'"]*\+"#,
+            r"(?i)\bexec\s*\(\s*.*request\.",
+            r"(?i)\bexec\s*\(\s*.*input",
+            r"(?i)\bexec\s*\(\s*.*\+",
+            r"(?i)\beval\s*\(\s*open\s*\(",
+        ]
+        .iter()
+        .map(|p| re(p))
+        .collect()
+    })
 }
 
 /// (pattern, label, cwe)
@@ -201,43 +220,56 @@ fn secret_patterns() -> &'static [(Regex, &'static str, &'static str)] {
 
 fn insecure_crypto_patterns() -> &'static [Regex] {
     static PATTERNS: OnceLock<Vec<Regex>> = OnceLock::new();
-    PATTERNS.get_or_init(|| vec![
-        r"(?i)hashlib\.md5\s*\(",
-        r"(?i)hashlib\.sha1\s*\(",
-        r"(?i)\bDES\b.*encrypt",
-        r"(?i)\bECB\b.*mode",
-        r"(?i)Cipher.*DES",
-        r"(?i)random\.random\s*\(\s*\).*token",
-        r"(?i)\brandom\b.*password",
-        r"(?i)\brandom\b.*secret",
-        r"(?i)\brandom\b.*key",
-    ].iter().map(|p| re(p)).collect())
+    PATTERNS.get_or_init(|| {
+        [
+            r"(?i)hashlib\.md5\s*\(",
+            r"(?i)hashlib\.sha1\s*\(",
+            r"(?i)\bDES\b.*encrypt",
+            r"(?i)\bECB\b.*mode",
+            r"(?i)Cipher.*DES",
+            r"(?i)random\.random\s*\(\s*\).*token",
+            r"(?i)\brandom\b.*password",
+            r"(?i)\brandom\b.*secret",
+            r"(?i)\brandom\b.*key",
+        ]
+        .iter()
+        .map(|p| re(p))
+        .collect()
+    })
 }
 
 fn insecure_random_patterns() -> &'static [Regex] {
     static PATTERNS: OnceLock<Vec<Regex>> = OnceLock::new();
-    PATTERNS.get_or_init(|| vec![
-        r"(?i)\brandom\.random\b",
-        r"(?i)\brandom\.randint\b",
-        r"(?i)\brandom\.choice\b",
-        r"(?i)Math\.random",
-    ].iter().map(|p| re(p)).collect())
+    PATTERNS.get_or_init(|| {
+        [
+            r"(?i)\brandom\.random\b",
+            r"(?i)\brandom\.randint\b",
+            r"(?i)\brandom\.choice\b",
+            r"(?i)Math\.random",
+        ]
+        .iter()
+        .map(|p| re(p))
+        .collect()
+    })
 }
 
 fn debug_patterns() -> &'static [Regex] {
     static PATTERNS: OnceLock<Vec<Regex>> = OnceLock::new();
-    PATTERNS.get_or_init(|| vec![
-        r"(?i)DEBUG\s*=\s*True",
-        r"(?i)app\.debug\s*=\s*True",
-        r"(?i)app\.run\s*\(.*debug\s*=\s*True",
-    ].iter().map(|p| re(p)).collect())
+    PATTERNS.get_or_init(|| {
+        [
+            r"(?i)DEBUG\s*=\s*True",
+            r"(?i)app\.debug\s*=\s*True",
+            r"(?i)app\.run\s*\(.*debug\s*=\s*True",
+        ]
+        .iter()
+        .map(|p| re(p))
+        .collect()
+    })
 }
 
 fn http_patterns() -> &'static [Regex] {
     static PATTERNS: OnceLock<Vec<Regex>> = OnceLock::new();
-    PATTERNS.get_or_init(|| vec![
-        re(r#"(?i)http://[^\s'"]+"#),
-    ])
+    PATTERNS.get_or_init(|| vec![re(r#"(?i)http://[^\s'"]+"#)])
 }
 
 /// Check if an HTTP URL is to a local/example host that's safe.
@@ -251,31 +283,53 @@ fn is_safe_http_host(url: &str) -> bool {
 
 fn disabled_security_patterns() -> &'static [Regex] {
     static PATTERNS: OnceLock<Vec<Regex>> = OnceLock::new();
-    PATTERNS.get_or_init(|| vec![
-        r"(?i)#\s*noqa.*security",
-        r"(?i)#\s*type:\s*ignore",
-        r"(?i)@SuppressWarnings",
-        r"(?i)#\s*pylint:\s*disable=.*security",
-        r"(?i)#\s*bandit:\s*disable",
-        r"(?i)#\s*nosec",
-        r"(?i)#\s*nosecB\d+",
-    ].iter().map(|p| re(p)).collect())
+    PATTERNS.get_or_init(|| {
+        [
+            r"(?i)#\s*noqa.*security",
+            r"(?i)#\s*type:\s*ignore",
+            r"(?i)@SuppressWarnings",
+            r"(?i)#\s*pylint:\s*disable=.*security",
+            r"(?i)#\s*bandit:\s*disable",
+            r"(?i)#\s*nosec",
+            r"(?i)#\s*nosecB\d+",
+        ]
+        .iter()
+        .map(|p| re(p))
+        .collect()
+    })
 }
 
 fn weak_hash_patterns() -> &'static [Regex] {
     static PATTERNS: OnceLock<Vec<Regex>> = OnceLock::new();
-    PATTERNS.get_or_init(|| vec![
-        r"(?i)hashlib\.md5\s*\(.*password",
-        r"(?i)hashlib\.sha1\s*\(.*password",
-        r"(?i)\.crypt\s*\(",
-        r"(?i)crypt\.crypt\s*\(",
-    ].iter().map(|p| re(p)).collect())
+    PATTERNS.get_or_init(|| {
+        [
+            r"(?i)hashlib\.md5\s*\(.*password",
+            r"(?i)hashlib\.sha1\s*\(.*password",
+            r"(?i)\.crypt\s*\(",
+            r"(?i)crypt\.crypt\s*\(",
+        ]
+        .iter()
+        .map(|p| re(p))
+        .collect()
+    })
 }
 
 const SENSITIVE_FILES: &[&str] = &[
-    ".env", "secrets", "id_rsa", "id_ed25519", ".pem", ".key",
-    ".crt", ".p12", ".pfx", "credentials", "password", "token",
-    ".htpasswd", "shadow", "sudoers",
+    ".env",
+    "secrets",
+    "id_rsa",
+    "id_ed25519",
+    ".pem",
+    ".key",
+    ".crt",
+    ".p12",
+    ".pfx",
+    "credentials",
+    "password",
+    "token",
+    ".htpasswd",
+    "shadow",
+    "sudoers",
 ];
 
 // ─── Diff parsing helpers ───────────────────────────────────
@@ -285,7 +339,12 @@ fn get_current_file(line: &str, current: &str) -> String {
     if line.starts_with("diff --git") {
         let parts: Vec<&str> = line.split_whitespace().collect();
         if parts.len() >= 4 {
-            return parts.last().unwrap().trim_start_matches('b').trim_start_matches('/').to_string();
+            return parts
+                .last()
+                .unwrap()
+                .trim_start_matches('b')
+                .trim_start_matches('/')
+                .to_string();
         }
     }
     current.to_string()
@@ -326,7 +385,11 @@ fn scan_added_lines(diff: &str, patterns: &[Regex]) -> Vec<String> {
 pub fn check_sql_injection(diff: &str) -> CheckResult {
     let findings = scan_added_lines(diff, sql_injection_patterns());
     if findings.is_empty() {
-        return CheckResult::pass("sql_injection", "SQL Injection", "No SQL injection patterns detected.");
+        return CheckResult::pass(
+            "sql_injection",
+            "SQL Injection",
+            "No SQL injection patterns detected.",
+        );
     }
     CheckResult::fail(
         "sql_injection",
@@ -342,12 +405,19 @@ pub fn check_sql_injection(diff: &str) -> CheckResult {
 pub fn check_xss(diff: &str) -> CheckResult {
     let findings = scan_added_lines(diff, xss_patterns());
     if findings.is_empty() {
-        return CheckResult::pass("xss", "Cross-Site Scripting (XSS)", "No XSS patterns detected.");
+        return CheckResult::pass(
+            "xss",
+            "Cross-Site Scripting (XSS)",
+            "No XSS patterns detected.",
+        );
     }
     CheckResult::fail(
         "xss",
         "Cross-Site Scripting (XSS)",
-        &format!("{} XSS pattern(s) detected. Sanitize/escape user input before rendering.", findings.len()),
+        &format!(
+            "{} XSS pattern(s) detected. Sanitize/escape user input before rendering.",
+            findings.len()
+        ),
         Severity::Critical,
         dedup_hints(&findings),
         "CWE-79",
@@ -358,12 +428,19 @@ pub fn check_xss(diff: &str) -> CheckResult {
 pub fn check_path_traversal(diff: &str) -> CheckResult {
     let findings = scan_added_lines(diff, path_traversal_patterns());
     if findings.is_empty() {
-        return CheckResult::pass("path_traversal", "Path Traversal", "No path traversal patterns detected.");
+        return CheckResult::pass(
+            "path_traversal",
+            "Path Traversal",
+            "No path traversal patterns detected.",
+        );
     }
     CheckResult::fail(
         "path_traversal",
         "Path Traversal",
-        &format!("{} path traversal pattern(s) detected. Validate and sanitize file paths.", findings.len()),
+        &format!(
+            "{} path traversal pattern(s) detected. Validate and sanitize file paths.",
+            findings.len()
+        ),
         Severity::Critical,
         dedup_hints(&findings),
         "CWE-22",
@@ -383,7 +460,11 @@ pub fn check_hardcoded_secrets(diff: &str) -> CheckResult {
         }
     });
     if files.is_empty() {
-        return CheckResult::pass("hardcoded_secrets", "Hardcoded Secrets", "No secret-like patterns detected.");
+        return CheckResult::pass(
+            "hardcoded_secrets",
+            "Hardcoded Secrets",
+            "No secret-like patterns detected.",
+        );
     }
     let unique_labels: Vec<&str> = {
         let mut seen = std::collections::HashSet::new();
@@ -392,7 +473,10 @@ pub fn check_hardcoded_secrets(diff: &str) -> CheckResult {
     CheckResult::fail(
         "hardcoded_secrets",
         "Hardcoded Secrets",
-        &format!("Potential secrets detected ({}). Use environment variables or a secrets manager.", unique_labels.join(", ")),
+        &format!(
+            "Potential secrets detected ({}). Use environment variables or a secrets manager.",
+            unique_labels.join(", ")
+        ),
         Severity::Critical,
         dedup_hints(&files),
         "CWE-798",
@@ -403,12 +487,19 @@ pub fn check_hardcoded_secrets(diff: &str) -> CheckResult {
 pub fn check_command_injection(diff: &str) -> CheckResult {
     let findings = scan_added_lines(diff, command_injection_patterns());
     if findings.is_empty() {
-        return CheckResult::pass("command_injection", "Command Injection", "No command injection patterns detected.");
+        return CheckResult::pass(
+            "command_injection",
+            "Command Injection",
+            "No command injection patterns detected.",
+        );
     }
     CheckResult::fail(
         "command_injection",
         "Command Injection",
-        &format!("{} command injection pattern(s) detected. Avoid os.system/shell=True with user input.", findings.len()),
+        &format!(
+            "{} command injection pattern(s) detected. Avoid os.system/shell=True with user input.",
+            findings.len()
+        ),
         Severity::Critical,
         dedup_hints(&findings),
         "CWE-78",
@@ -419,7 +510,11 @@ pub fn check_command_injection(diff: &str) -> CheckResult {
 pub fn check_critical_eval(diff: &str) -> CheckResult {
     let findings = scan_added_lines(diff, eval_patterns());
     if findings.is_empty() {
-        return CheckResult::pass("critical_eval", "Critical eval()/exec() Usage", "No dangerous eval/exec patterns detected.");
+        return CheckResult::pass(
+            "critical_eval",
+            "Critical eval()/exec() Usage",
+            "No dangerous eval/exec patterns detected.",
+        );
     }
     CheckResult::fail(
         "critical_eval",
@@ -437,20 +532,32 @@ pub fn check_insecure_random(diff: &str) -> CheckResult {
     for_added_lines(diff, |content, file| {
         let lower = content.to_lowercase();
         let is_security_context = [
-            "token", "password", "secret", "key", "session",
-            "csrf", "auth", "nonce", "salt",
-        ].iter().any(|kw| lower.contains(kw));
-        if is_security_context && insecure_random_patterns().iter().any(|p| p.is_match(content)) {
+            "token", "password", "secret", "key", "session", "csrf", "auth", "nonce", "salt",
+        ]
+        .iter()
+        .any(|kw| lower.contains(kw));
+        if is_security_context
+            && insecure_random_patterns()
+                .iter()
+                .any(|p| p.is_match(content))
+        {
             findings.push(file.to_string());
         }
     });
     if findings.is_empty() {
-        return CheckResult::pass("insecure_random", "Insecure Random Number Generator", "No insecure random usage in security contexts.");
+        return CheckResult::pass(
+            "insecure_random",
+            "Insecure Random Number Generator",
+            "No insecure random usage in security contexts.",
+        );
     }
     CheckResult::fail(
         "insecure_random",
         "Insecure Random Number Generator",
-        &format!("{} insecure random usage in security context. Use `secrets` module or `os.urandom()`.", findings.len()),
+        &format!(
+            "{} insecure random usage in security context. Use `secrets` module or `os.urandom()`.",
+            findings.len()
+        ),
         Severity::Error,
         dedup_hints(&findings),
         "CWE-330",
@@ -461,7 +568,11 @@ pub fn check_insecure_random(diff: &str) -> CheckResult {
 pub fn check_insecure_crypto(diff: &str) -> CheckResult {
     let findings = scan_added_lines(diff, insecure_crypto_patterns());
     if findings.is_empty() {
-        return CheckResult::pass("insecure_crypto", "Insecure Cryptography", "No insecure crypto patterns detected.");
+        return CheckResult::pass(
+            "insecure_crypto",
+            "Insecure Cryptography",
+            "No insecure crypto patterns detected.",
+        );
     }
     CheckResult::fail(
         "insecure_crypto",
@@ -477,12 +588,19 @@ pub fn check_insecure_crypto(diff: &str) -> CheckResult {
 pub fn check_debug_enabled(diff: &str) -> CheckResult {
     let findings = scan_added_lines(diff, debug_patterns());
     if findings.is_empty() {
-        return CheckResult::pass("debug_enabled", "Debug Mode Enabled", "No debug mode patterns detected.");
+        return CheckResult::pass(
+            "debug_enabled",
+            "Debug Mode Enabled",
+            "No debug mode patterns detected.",
+        );
     }
     CheckResult::fail(
         "debug_enabled",
         "Debug Mode Enabled",
-        &format!("{} DEBUG=True pattern(s) detected. Disable debug in production.", findings.len()),
+        &format!(
+            "{} DEBUG=True pattern(s) detected. Disable debug in production.",
+            findings.len()
+        ),
         Severity::Warning,
         dedup_hints(&findings),
         "CWE-489",
@@ -507,12 +625,19 @@ pub fn check_http_not_https(diff: &str) -> CheckResult {
         }
     });
     if findings.is_empty() {
-        return CheckResult::pass("http_not_https", "HTTP Instead of HTTPS", "No insecure HTTP URLs detected.");
+        return CheckResult::pass(
+            "http_not_https",
+            "HTTP Instead of HTTPS",
+            "No insecure HTTP URLs detected.",
+        );
     }
     CheckResult::fail(
         "http_not_https",
         "HTTP Instead of HTTPS",
-        &format!("{} insecure HTTP URL(s) detected. Use HTTPS for production endpoints.", findings.len()),
+        &format!(
+            "{} insecure HTTP URL(s) detected. Use HTTPS for production endpoints.",
+            findings.len()
+        ),
         Severity::Warning,
         dedup_hints(&findings),
         "CWE-319",
@@ -523,12 +648,19 @@ pub fn check_http_not_https(diff: &str) -> CheckResult {
 pub fn check_disabled_security(diff: &str) -> CheckResult {
     let findings = scan_added_lines(diff, disabled_security_patterns());
     if findings.is_empty() {
-        return CheckResult::pass("disabled_security", "Disabled Security Controls", "No security control suppressions detected.");
+        return CheckResult::pass(
+            "disabled_security",
+            "Disabled Security Controls",
+            "No security control suppressions detected.",
+        );
     }
     CheckResult::fail(
         "disabled_security",
         "Disabled Security Controls",
-        &format!("{} security control suppression(s) detected. Review whether suppression is justified.", findings.len()),
+        &format!(
+            "{} security control suppression(s) detected. Review whether suppression is justified.",
+            findings.len()
+        ),
         Severity::Warning,
         dedup_hints(&findings),
         "CWE-693",
@@ -543,10 +675,17 @@ pub fn check_sensitive_file_exposure(diff: &str) -> CheckResult {
             let parts: Vec<&str> = line.split_whitespace().collect();
             if parts.len() >= 4 {
                 let raw = parts.last().unwrap();
-                let fname = raw.trim_start_matches('b').trim_start_matches('/').to_lowercase();
+                let fname = raw
+                    .trim_start_matches('b')
+                    .trim_start_matches('/')
+                    .to_lowercase();
                 for sensitive in SENSITIVE_FILES {
                     if fname.contains(sensitive) {
-                        touched.push(raw.trim_start_matches('b').trim_start_matches('/').to_string());
+                        touched.push(
+                            raw.trim_start_matches('b')
+                                .trim_start_matches('/')
+                                .to_string(),
+                        );
                         break;
                     }
                 }
@@ -554,12 +693,19 @@ pub fn check_sensitive_file_exposure(diff: &str) -> CheckResult {
         }
     }
     if touched.is_empty() {
-        return CheckResult::pass("sensitive_file_exposure", "Sensitive File Exposure", "No sensitive files in diff.");
+        return CheckResult::pass(
+            "sensitive_file_exposure",
+            "Sensitive File Exposure",
+            "No sensitive files in diff.",
+        );
     }
     CheckResult::fail(
         "sensitive_file_exposure",
         "Sensitive File Exposure",
-        &format!("Sensitive file(s) modified: {}. Ensure no secrets are committed.", touched.join(", ")),
+        &format!(
+            "Sensitive file(s) modified: {}. Ensure no secrets are committed.",
+            touched.join(", ")
+        ),
         Severity::Error,
         dedup_hints(&touched),
         "CWE-200",
@@ -570,12 +716,19 @@ pub fn check_sensitive_file_exposure(diff: &str) -> CheckResult {
 pub fn check_weak_password_hash(diff: &str) -> CheckResult {
     let findings = scan_added_lines(diff, weak_hash_patterns());
     if findings.is_empty() {
-        return CheckResult::pass("weak_password_hash", "Weak Password Hashing", "No weak password hashing detected.");
+        return CheckResult::pass(
+            "weak_password_hash",
+            "Weak Password Hashing",
+            "No weak password hashing detected.",
+        );
     }
     CheckResult::fail(
         "weak_password_hash",
         "Weak Password Hashing",
-        &format!("{} weak hash pattern(s) for passwords. Use bcrypt, scrypt, or Argon2.", findings.len()),
+        &format!(
+            "{} weak hash pattern(s) for passwords. Use bcrypt, scrypt, or Argon2.",
+            findings.len()
+        ),
         Severity::Error,
         dedup_hints(&findings),
         "CWE-916",
@@ -586,7 +739,12 @@ pub fn check_weak_password_hash(diff: &str) -> CheckResult {
 
 fn dedup_hints(hints: &[String]) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
-    hints.iter().map(|h| h.clone()).filter(|h| seen.insert(h.clone())).take(5).collect()
+    hints
+        .iter()
+        .filter(|&h| seen.insert(h.clone()))
+        .take(5)
+        .cloned()
+        .collect()
 }
 
 // ─── Orchestration ──────────────────────────────────────────
@@ -612,5 +770,7 @@ pub fn run_all_checks(diff: &str) -> Vec<CheckResult> {
 
 /// Run a single check by ID. Returns `None` if the check_id is unknown.
 pub fn run_check(check_id: &str, diff: &str) -> Option<CheckResult> {
-    run_all_checks(diff).into_iter().find(|r| r.check_id == check_id)
+    run_all_checks(diff)
+        .into_iter()
+        .find(|r| r.check_id == check_id)
 }

@@ -180,12 +180,20 @@ pub fn generate_report(
     if !failing.is_empty() {
         lines.push("### Findings by Severity\n".to_string());
 
-        for &severity in &[Severity::Critical, Severity::Error, Severity::Warning, Severity::Info] {
+        for &severity in &[
+            Severity::Critical,
+            Severity::Error,
+            Severity::Warning,
+            Severity::Info,
+        ] {
             let sev_findings: Vec<&&CheckResult> =
                 failing.iter().filter(|r| r.severity == severity).collect();
             if !sev_findings.is_empty() {
                 let icon = severity.icon();
-                lines.push(format!("#### {icon} {}\n", severity.to_string().to_uppercase()));
+                lines.push(format!(
+                    "#### {icon} {}\n",
+                    severity.to_string().to_uppercase()
+                ));
                 for r in &sev_findings {
                     let cwe_str = if r.cwe.is_empty() {
                         String::new()
@@ -231,8 +239,7 @@ pub fn generate_report(
         }
         lines.push(format!("- **Message:** {}", r.message));
         if !r.file_hints.is_empty() {
-            let hint_list: Vec<String> =
-                r.file_hints.iter().map(|h| format!("`{h}`")).collect();
+            let hint_list: Vec<String> = r.file_hints.iter().map(|h| format!("`{h}`")).collect();
             lines.push(format!("- **Files:** {}", hint_list.join(", ")));
         }
         lines.push(String::new());

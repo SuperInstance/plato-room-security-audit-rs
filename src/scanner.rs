@@ -388,13 +388,18 @@ where
 {
     let is_diff = diff
         .lines()
-        .any(|l| l.starts_with("diff --git ") || l.starts_with("@@") || l.starts_with("+++ "));
+        .any(|l| l.starts_with("diff --git ") || l.starts_with("@@ -") || l.starts_with("+++ "));
     let mut file = String::new();
     let mut in_hunk = false;
     let mut previous = "";
-    for line in diff.lines() {
+    let mut lines = diff.lines().peekable();
+    while let Some(line) = lines.next() {
+        // Inside a hunk a header pair is always followed by the next hunk.
         let header = line.starts_with("diff --git ")
-            || (line.starts_with("+++ ") && (!in_hunk || previous.starts_with("--- ")));
+            || (line.starts_with("+++ ")
+                && (!in_hunk
+                    || (previous.starts_with("--- ")
+                        && lines.peek().is_some_and(|next| next.starts_with("@@ -")))));
         previous = line;
         if header {
             in_hunk = false;

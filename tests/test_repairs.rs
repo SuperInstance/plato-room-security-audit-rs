@@ -127,3 +127,16 @@ fn a_block_is_not_overwritten_by_a_comment() {
         );
     }
 }
+
+#[test]
+fn a_removed_dashes_line_does_not_hide_the_added_plus_line() {
+    // Inside a hunk, "--- x" then "+++ y" are a removed and an added line.
+    let diff = "diff --git a/q.js b/q.js\n--- a/q.js\n+++ b/q.js\n@@ -1 +1 @@\n--- old comment\n+++ eval(userInput)\n";
+    assert!(!si_security_audit_room::scanner::check_critical_eval(diff).passed);
+}
+
+#[test]
+fn an_at_sign_variable_is_not_a_hunk_marker() {
+    let code = "@@count = 0\neval(user_input)";
+    assert!(!si_security_audit_room::scanner::check_critical_eval(code).passed);
+}

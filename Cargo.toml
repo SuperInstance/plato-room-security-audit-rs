@@ -1,6 +1,6 @@
 [package]
 name = "si-security-audit-room"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 authors = ["SuperInstance"]
 description = "PLATO Security Audit Room — automated security auditing as a Rust engine block"

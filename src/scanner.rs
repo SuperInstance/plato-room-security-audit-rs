@@ -116,6 +116,10 @@ fn sql_injection_patterns() -> &'static [Regex] {
             re(r#"(?i)execute\s*\(\s*f['\"]"#),
             re(r"(?i)%\s*\(.*\)\s*.*execute"),
             re(r"(?i)cursor\.execute.*\+.*request"),
+            // A string literal joined or formatted inside the call.
+            re(r#"(?i)(execute|executemany|query|raw)\s*\(\s*f?("[^"]*"|'[^']*')\s*(\+|%|\.format\s*\()"#),
+            // SQL text in a literal, then joined or formatted.
+            re(r#"(?i)["']\s*(select\s.*\bfrom\b|insert\s+into\b|update\s.*\bset\b|delete\s+from\b).*["']\s*(\+\s*[\w(]|%\s*[\w(]|\.format\s*\()"#),
             re(r#"(?i)query\s*=\s*['\"].*select.*\+.*['\"]"#),
             re(r#"(?i)query\s*=\s*['\"].*insert.*\+.*['\"]"#),
             re(r#"(?i)query\s*=\s*['\"].*update.*\+.*['\"]"#),
@@ -137,6 +141,7 @@ fn xss_patterns() -> &'static [Regex] {
             re(r"(?i)<script.*>.*\{.*\}"),
             re(r"(?i)outerHTML\s*="),
             re(r"(?i)insertAdjacentHTML\s*\("),
+            re(r"(?i)innerHTML\s*\+?=\s*[A-Za-z_$]"),
         ]
     })
 }
@@ -175,6 +180,7 @@ fn command_injection_patterns() -> &'static [Regex] {
             r"(?i)subprocess\.run\s*\(.*\+",
             r"(?i)Popen\s*\(.*shell\s*=\s*True",
             r"(?i)commands\.getoutput\s*\(",
+            r"(?i)os\.system\s*\(\s*[A-Za-z_]",
             r"(?i)popen\s*\(.*\+",
         ]
         .iter()
@@ -207,7 +213,7 @@ fn secret_patterns() -> &'static [(Regex, &'static str, &'static str)] {
     PATTERNS.get_or_init(|| vec![
         (re(r"AKIA[0-9A-Z]{16}"), "AWS Access Key ID", "CWE-798"),
         (re(r#"(?i)aws_secret_access_key\s*=\s*['"][A-Za-z0-9/+=]{40}['"]"#), "AWS Secret Key", "CWE-798"),
-        (re(r#"(?i)(api[_-]?key|secret[_-]?key|auth[_-]?token)\s*[:=]\s*['"][-A-Za-z0-9_/+=]{16,}['"]"#), "API Key / Token", "CWE-798"),
+        (re(r#"(?i)(api[_-]?key|secret[_-]?key|auth[_-]?token)['"]?\s*[:=]\s*['"][-A-Za-z0-9_/+=]{16,}['"]"#), "API Key / Token", "CWE-798"),
         (re(r"-----BEGIN (RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----"), "Private Key block", "CWE-321"),
         (re(r"(postgres|mysql|mongodb|redis)://[^:\s]+:[^@\s]+@"), "DB connection string with credentials", "CWE-798"),
         (re(r"xox[bpoa]-[0-9A-Za-z-]{10,48}"), "Slack token", "CWE-798"),
@@ -274,11 +280,18 @@ fn http_patterns() -> &'static [Regex] {
 
 /// Check if an HTTP URL is to a local/example host that's safe.
 fn is_safe_http_host(url: &str) -> bool {
-    let lower = url.to_lowercase();
-    lower.starts_with("http://localhost")
-        || lower.starts_with("http://127.0.0.1")
-        || lower.starts_with("http://0.0.0.0")
-        || lower.starts_with("http://example.com")
+    let rest = url.get("http://".len()..).unwrap_or("");
+    let authority = rest.split(['/', '?', '#', '\\']).next().unwrap_or("");
+    let host_port = authority.rsplit('@').next().unwrap_or("");
+    let host = match host_port.strip_prefix('[') {
+        Some(v6) => v6.split_once(']').map_or("", |(host, _)| host),
+        None => host_port.split(':').next().unwrap_or(""),
+    };
+    // Trailing punctuation belongs to the surrounding text.
+    let host = host.trim_end_matches([')', ',', ';', '.', '>', '`']);
+    ["localhost", "127.0.0.1", "0.0.0.0", "::1", "example.com"]
+        .iter()
+        .any(|safe| host.eq_ignore_ascii_case(safe))
 }
 
 fn disabled_security_patterns() -> &'static [Regex] {
@@ -314,40 +327,94 @@ fn weak_hash_patterns() -> &'static [Regex] {
     })
 }
 
-const SENSITIVE_FILES: &[&str] = &[
-    ".env",
+/// Words that mark a file or folder as holding secrets.
+const SENSITIVE_WORDS: &[&str] = &[
+    "secret",
     "secrets",
-    "id_rsa",
-    "id_ed25519",
-    ".pem",
-    ".key",
-    ".crt",
-    ".p12",
-    ".pfx",
+    "credential",
     "credentials",
     "password",
+    "passwords",
     "token",
-    ".htpasswd",
-    "shadow",
-    "sudoers",
+    "tokens",
 ];
+
+fn is_sensitive_file(path: &str) -> bool {
+    let lower = path.to_lowercase();
+    let (folders, name) = lower.rsplit_once('/').unwrap_or(("", &lower));
+    if folders.split('/').any(|f| f == "secrets") {
+        return true;
+    }
+    if name == ".env" || name.starts_with(".env.") {
+        return true;
+    }
+    if ["id_rsa", "id_ed25519", ".htpasswd", "shadow", "sudoers"].contains(&name) {
+        return true;
+    }
+    let (stem, extension) = name.rsplit_once('.').unwrap_or((name, ""));
+    if ["env", "pem", "key", "crt", "p12", "pfx"].contains(&extension) {
+        return true;
+    }
+    // Source and documentation files about tokens are not secrets.
+    let is_text = [
+        "rs", "py", "js", "ts", "tsx", "jsx", "go", "java", "rb", "c", "h", "cpp", "md", "html",
+    ]
+    .contains(&extension);
+    !is_text
+        && stem
+            .split(['_', '-', '.'])
+            .any(|word| SENSITIVE_WORDS.contains(&word))
+}
 
 // ─── Diff parsing helpers ───────────────────────────────────
 
-/// Extract the filename from a `diff --git` line.
-fn get_current_file(line: &str, current: &str) -> String {
-    if line.starts_with("diff --git") {
-        let parts: Vec<&str> = line.split_whitespace().collect();
-        if parts.len() >= 4 {
-            return parts
-                .last()
-                .unwrap()
-                .trim_start_matches('b')
-                .trim_start_matches('/')
-                .to_string();
+/// The file named by a `diff --git` line or a `+++` header.
+fn header_file(line: &str) -> Option<&str> {
+    let path = if line.starts_with("diff --git ") {
+        line.split_whitespace().skip(3).last()?
+    } else {
+        line.strip_prefix("+++ ")?.split('\t').next()?.trim()
+    };
+    (path != "/dev/null").then(|| path.strip_prefix("b/").unwrap_or(path))
+}
+
+/// Call `f` for every line with (content to check, file, is a file header).
+///
+/// Text with no diff markers at all is treated as new code, so it is never
+/// passed unread.
+fn walk_diff<F>(diff: &str, mut f: F)
+where
+    F: FnMut(Option<&str>, &str, bool),
+{
+    let is_diff = diff
+        .lines()
+        .any(|l| l.starts_with("diff --git ") || l.starts_with("@@ -") || l.starts_with("+++ "));
+    let mut file = String::new();
+    let mut in_hunk = false;
+    let mut previous = "";
+    let mut lines = diff.lines().peekable();
+    while let Some(line) = lines.next() {
+        // Inside a hunk a header pair is always followed by the next hunk.
+        let header = line.starts_with("diff --git ")
+            || (line.starts_with("+++ ")
+                && (!in_hunk
+                    || (previous.starts_with("--- ")
+                        && lines.peek().is_some_and(|next| next.starts_with("@@ -")))));
+        previous = line;
+        if header {
+            in_hunk = false;
+            if let Some(name) = header_file(line) {
+                file = name.to_string();
+                f(None, &file, true);
+            }
+        } else if line.starts_with("@@") {
+            in_hunk = true;
+        } else if !is_diff {
+            f(Some(line), &file, false);
+        } else if let Some(content) = line.strip_prefix('+') {
+            f(Some(content), &file, false);
         }
     }
-    current.to_string()
 }
 
 /// Iterate over added lines in a diff, calling `f` with (content, current_file).
@@ -355,14 +422,11 @@ fn for_added_lines<F>(diff: &str, mut f: F)
 where
     F: FnMut(&str, &str),
 {
-    let mut current_file = String::new();
-    for line in diff.lines() {
-        current_file = get_current_file(line, &current_file);
-        if line.starts_with('+') && !line.starts_with("+++") {
-            let content = &line[1..];
-            f(content, &current_file);
+    walk_diff(diff, |content, file, _| {
+        if let Some(content) = content {
+            f(content, file);
         }
-    }
+    });
 }
 
 /// Check if any pattern matches the content and collect file hints.
@@ -669,29 +733,12 @@ pub fn check_disabled_security(diff: &str) -> CheckResult {
 
 /// Detect sensitive file exposure (CWE-200).
 pub fn check_sensitive_file_exposure(diff: &str) -> CheckResult {
-    let mut touched = Vec::new();
-    for line in diff.lines() {
-        if line.starts_with("diff --git") {
-            let parts: Vec<&str> = line.split_whitespace().collect();
-            if parts.len() >= 4 {
-                let raw = parts.last().unwrap();
-                let fname = raw
-                    .trim_start_matches('b')
-                    .trim_start_matches('/')
-                    .to_lowercase();
-                for sensitive in SENSITIVE_FILES {
-                    if fname.contains(sensitive) {
-                        touched.push(
-                            raw.trim_start_matches('b')
-                                .trim_start_matches('/')
-                                .to_string(),
-                        );
-                        break;
-                    }
-                }
-            }
+    let mut touched: Vec<String> = Vec::new();
+    walk_diff(diff, |_, file, header| {
+        if header && is_sensitive_file(file) && !touched.iter().any(|t| t == file) {
+            touched.push(file.to_string());
         }
-    }
+    });
     if touched.is_empty() {
         return CheckResult::pass(
             "sensitive_file_exposure",
@@ -704,7 +751,7 @@ pub fn check_sensitive_file_exposure(diff: &str) -> CheckResult {
         "Sensitive File Exposure",
         &format!(
             "Sensitive file(s) modified: {}. Ensure no secrets are committed.",
-            touched.join(", ")
+            dedup_hints(&touched).join(", ")
         ),
         Severity::Error,
         dedup_hints(&touched),
@@ -743,7 +790,8 @@ fn dedup_hints(hints: &[String]) -> Vec<String> {
         .iter()
         .filter(|&h| seen.insert(h.clone()))
         .take(5)
-        .cloned()
+        // Names come from outside: no backticks or control characters.
+        .map(|h| h.chars().filter(|&c| c != '`' && !c.is_control()).collect())
         .collect()
 }
 

@@ -284,21 +284,31 @@ impl BaseRoom {
                 .to_string()
             }
             "actuator" => {
-                if parts.len() < 2 {
-                    return serde_json::json!({"type": "error", "message": "missing actuator name"}).to_string();
+                let error = |message: &str| {
+                    serde_json::json!({"type": "error", "message": message}).to_string()
+                };
+                let Some(&name) = parts.get(1) else {
+                    return error("missing actuator name");
+                };
+                if !self.actuators.iter().any(|(n, _)| n == name) {
+                    return error("unknown actuator");
                 }
-                let name = parts[1];
-                let value: f64 = parts.get(2).and_then(|s| s.parse().ok()).unwrap_or(1.0);
+                let value = match parts.get(2).map(|s| s.parse::<f64>()) {
+                    None => 1.0,
+                    Some(Ok(v)) if v.is_finite() => v,
+                    Some(_) => return error("actuator value must be a finite number"),
+                };
                 self.actuate(name, value);
                 serde_json::json!({"type": "ack", "command": "actuator", "name": name, "value": value})
                     .to_string()
             }
             "alarm" => {
-                if parts.len() < 2 {
-                    return serde_json::json!({"type": "error", "message": "missing alarm subcommand"}).to_string();
-                }
-                match parts[1] {
-                    "list" => {
+                let error = |message: &str| {
+                    serde_json::json!({"type": "error", "message": message}).to_string()
+                };
+                match parts.get(1).copied() {
+                    None => error("missing alarm subcommand"),
+                    Some("list") => {
                         let alarms: Vec<serde_json::Value> = self
                             .alarms
                             .values()
@@ -318,30 +328,29 @@ impl BaseRoom {
                             .collect();
                         serde_json::json!({"type": "alarm_list", "alarms": alarms}).to_string()
                     }
-                    "set" => {
+                    Some("set") => {
                         if parts.len() < 5 {
-                            return serde_json::json!({"type": "error", "message": "alarm set needs ID CONDITION COOLDOWN"}).to_string();
+                            return error("alarm set needs ID SENSOR,OP,THRESHOLD COOLDOWN");
                         }
-                        let aid = parts[2];
-                        let condition = parts[3];
-                        let cooldown: u64 = parts[4].parse().unwrap_or(300);
-                        let tokens: Vec<&str> = condition.split(',').collect();
-                        if tokens.len() == 3 {
-                            self.register_alarm(
-                                aid,
-                                tokens[0],
-                                tokens[1],
-                                tokens[2].parse().unwrap_or(0.0),
-                                cooldown,
-                            );
+                        let tokens: Vec<&str> = parts[3].split(',').collect();
+                        let [sensor, operator, threshold] = tokens[..] else {
+                            return error("condition must be SENSOR,OP,THRESHOLD");
+                        };
+                        if !["<", ">", "<=", ">=", "==", "!="].contains(&operator) {
+                            return error("unknown operator");
                         }
-                        serde_json::json!({"type": "ack", "command": "alarm set", "id": aid})
+                        let threshold = match threshold.parse::<f64>() {
+                            Ok(v) if v.is_finite() => v,
+                            _ => return error("threshold must be a finite number"),
+                        };
+                        let Ok(cooldown) = parts[4].parse::<u64>() else {
+                            return error("cooldown must be whole seconds");
+                        };
+                        self.register_alarm(parts[2], sensor, operator, threshold, cooldown);
+                        serde_json::json!({"type": "ack", "command": "alarm set", "id": parts[2]})
                             .to_string()
                     }
-                    _ => {
-                        serde_json::json!({"type": "error", "message": "unknown alarm subcommand"})
-                            .to_string()
-                    }
+                    Some(_) => error("unknown alarm subcommand"),
                 }
             }
             "subscribe" => {
@@ -543,7 +552,14 @@ impl SecurityAuditRoom {
 
     /// Process triggered alarms after a tick.
     pub fn process_alarms(&mut self) {
-        let triggered = self.base.triggered_alarms();
+        let mut triggered = self.base.triggered_alarms();
+        // Blocking alarms run last, so nothing weaker overwrites a block.
+        triggered.sort_by_key(|id| {
+            matches!(
+                id.as_str(),
+                "sql_injection" | "command_injection" | "critical_eval" | "hardcoded_secrets"
+            )
+        });
         for id in triggered {
             match id.as_str() {
                 "sql_injection" | "command_injection" | "critical_eval" | "hardcoded_secrets" => {
@@ -583,3 +599,7 @@ fn now_secs() -> f64 {
         .map(|d| d.as_secs_f64())
         .unwrap_or(0.0)
 }
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

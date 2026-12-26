@@ -2,7 +2,6 @@
 
 ![Crates.io](https://img.shields.io/crates/v/si-security-audit-room)
 ![Rust](https://img.shields.io/badge/rust-stable-orange)
-![Tests](https://img.shields.io/badge/tests-64%2B-brightgreen)
 ![License](https://img.shields.io/badge/License-MIT-yellow)
 
 > Automated security auditing as a **PLATO engine block** — heuristic vulnerability scanning of code diffs, packaged as a Room with sensors, actuators, and alarms.
@@ -38,7 +37,7 @@ Or in `Cargo.toml`:
 
 ```toml
 [dependencies]
-si-security-audit-room = "0.1"
+si-security-audit-room = "0.2"
 ```
 
 ## Quick Start
@@ -66,6 +65,7 @@ println!("{report}");
 ```rust
 use si_security_audit_room::SecurityAuditRoom;
 
+let diff = "+eval(user_input)";
 let mut room = SecurityAuditRoom::new(diff, "0.0.0.0", 1235);
 
 // Process a tick — sensors read, alarms evaluate
@@ -84,13 +84,14 @@ room.process_alarms();
 ```rust
 use si_security_audit_room::{run_all_checks, generate_json_report};
 
+let diff = "+eval(user_input)";
 let results = run_all_checks(diff);
 let json = generate_json_report(&results, Some("owner/repo"), Some(42), None);
 ```
 
 ## Security Checks
 
-All checks are **heuristic** (pattern-based) — fast, deterministic, and auditable. No false negatives from AST parsing failures, no API rate limits.
+All checks are **heuristic** (pattern-based) — fast, deterministic, and auditable. They look at one added line at a time and miss many real vulnerabilities, such as input passed through a variable or split over lines. `APPROVE` means no pattern matched, not that the code is safe. Text with no diff markers is checked as new code. Empty input has nothing to check and passes, so make sure your diff was fetched.
 
 | Check | What It Catches | Severity | CWE |
 |-------|----------------|----------|-----|
@@ -133,7 +134,7 @@ All checks are **heuristic** (pattern-based) — fast, deterministic, and audita
 
 | Type | Fields |
 |------|--------|
-| `CheckResult` | `check_id`, `severity`, `findings: Vec<Finding>`, `count` |
+| `CheckResult` | `check_id`, `name`, `passed`, `message`, `severity`, `file_hints`, `cwe` |
 | `Severity` | `Critical`, `Error`, `Warning`, `Info` |
 
 ### `report` Module
@@ -166,24 +167,27 @@ All checks are **heuristic** (pattern-based) — fast, deterministic, and audita
 
 | Alarm | Condition | Cooldown |
 |-------|-----------|----------|
-| `sql_injection` | vuln_patterns > 0 (SQL injection class) | 30s |
-| `xss_detected` | vuln_patterns > 0 (XSS class) | 30s |
-| `path_traversal` | vuln_patterns > 0 (path traversal class) | 30s |
-| `hardcoded_secrets` | secret_scan > 0 | 60s |
-| `command_injection` | vuln_patterns > 0 (command injection class) | 30s |
-| `critical_eval` | vuln_patterns > 0 (eval/exec class) | 30s |
+| `sql_injection` | `sql_injection_count > 0` | 60s |
+| `xss_detected` | `xss_count > 0` | 60s |
+| `path_traversal` | `traversal_count > 0` | 60s |
+| `hardcoded_secrets` | `secret_count > 0` | 60s |
+| `command_injection` | `cmd_injection_count > 0` | 60s |
+| `critical_eval` | `eval_count > 0` | 60s |
 
 ### Room Actuators
 
-| Actuator | Action |
+The actuators only record what should be done in `base.actuator_ctx`. Your code
+does the posting, blocking or labelling.
+
+| Actuator | Records |
 |----------|--------|
-| `post_audit` | Post audit report as PR comment |
-| `block_merge` | Block the pull request merge |
-| `apply_label` | Apply a security label to the PR |
+| `post_audit` | A review event |
+| `block_merge` | A request for changes |
+| `apply_label` | A label name |
 
 ## Architecture
 
-```
+```text
                     PLATO Wire Protocol
                     (JSON over TCP)
                            │
@@ -221,7 +225,7 @@ The room implements the standard PLATO wire protocol:
 | `tick` | Execute one sensor sweep, evaluate alarms |
 | `history N` | Show last N tick records |
 | `alarm list` | List all alarms and their states |
-| `alarm set ID SENSOR OP THRESH COOLDOWN` | Register a new alarm |
+| `alarm set ID SENSOR,OP,THRESH COOLDOWN` | Register a new alarm |
 | `actuator NAME [VALUE]` | Trigger an actuator |
 | `subscribe` / `unsubscribe` | Subscribe to tick notifications |
 | `help` | Show available commands |
@@ -232,17 +236,14 @@ Full spec: [PLATO_WIRE_PROTOCOL.md](https://github.com/SuperInstance/AI-Writings
 ## Testing
 
 ```bash
-# Run all 64 tests
+# Run all tests
 cargo test
 
 # Run with verbose output
 cargo test -- --nocapture
 
-# Run scanner tests only
-cargo test scanner::
-
-# Run report tests only
-cargo test report::
+# Run one test file
+cargo test --test test_report
 ```
 
 All tests use simulated diff data — no GitHub API calls or network access needed.
@@ -256,7 +257,7 @@ All tests use simulated diff data — no GitHub API calls or network access need
 | Regex engine | Python `re` (supports lookahead) | Rust `regex` crate (no lookahead — post-filter for HTTP check) |
 | Concurrency | `threading` + `socketserver` | Single-threaded tick, easy to wrap in `tokio` |
 | FLUX policies | Loaded from `.flx` files | Hardcoded alarm definitions |
-| Checks | Same 13 patterns | Same 13 patterns, same heuristics |
+| Checks | 13 checks | The same 13 check names; some patterns differ |
 
 The Rust version is designed as a library crate, not a standalone server. This lets you embed it in CI pipelines, GitHub Actions, or async servers with your choice of runtime.
 
@@ -266,7 +267,7 @@ The Rust version is designed as a library crate, not a standalone server. This l
 |--------|--------|------|
 | Package | (source) | `cargo add si-security-audit-room` |
 | Repo | [plato-room-security-audit](https://github.com/SuperInstance/plato-room-security-audit) | [plato-room-security-audit-rs](https://github.com/SuperInstance/plato-room-security-audit-rs) (this) |
-| Check compatibility | 13 checks | Same 13 checks, same patterns |
+| Check compatibility | 13 checks | Same 13 check names; some patterns differ |
 | Report format | Markdown + JSON | Markdown + JSON (same structure) |
 
 ## Ecosystem
